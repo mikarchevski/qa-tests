@@ -169,6 +169,34 @@ def cleanup_uploaded_files(authenticated_page: Page, api_auth_headers: dict):
     headers.update(api_auth_headers)  # Добавляем CSRF-токен из фикстуры
 
     print(f"\n🔑 [CLEANUP] CSRF-токен добавлен из фикстуры")
+    # 7. Удаляем новые файлы
+    if new_file_ids:
+        print(f"\n🧹 [CLEANUP] Удаляю {len(new_file_ids)} тестовых файлов...")
+        for short_id in new_file_ids:
+            try:
+                response = page.request.delete(
+                    f"{Config.BASE_URL}/api/delete/{short_id}",
+                    headers=headers
+                )
+                if response.ok:
+                    print(f"  ✅ Удалён файл: {short_id}")
+            except Exception as e:
+                print(f"  ❌ Ошибка удаления {short_id}: {e}")
+
+    # 8. Удаляем новые папки
+    if new_folder_paths:
+        print(f"\n🧹 [CLEANUP] Удаляю {len(new_folder_paths)} тестовых папок...")
+        for folder_path in new_folder_paths:
+            try:
+                response = page.request.post(
+                    f"{Config.BASE_URL}/api/delete/bulk",
+                    headers=headers,
+                    data={"folder_path": folder_path}
+                )
+                if response.ok:
+                    print(f"  ✅ Удалена папка: {folder_path}")
+            except Exception as e:
+                print(f"  ❌ Ошибка удаления папки {folder_path}: {e}")
 
 
 @pytest.fixture(scope="function")
