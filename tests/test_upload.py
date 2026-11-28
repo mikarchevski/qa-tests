@@ -182,14 +182,79 @@ def test_reload_page(upload_page: UploadPage, temp_file: Path, cleanup_uploaded_
     upload_page.page.reload()
     expect(upload_page.get_file_in_list(temp_file.name)).to_be_visible()
 
-def test_relogin(login_page:LoginPage, upload_page: UploadPage, temp_file: Path, cleanup_uploaded_files):
+
+def test_relogin(login_page: LoginPage, upload_page: UploadPage, temp_file: Path, cleanup_uploaded_files):
+    print("\n🔍 [TEST] === НАЧАЛО ТЕСТА ===")
+
+    # Шаг 1: Открываем страницу загрузки
     upload_page.open()
+    print(f"🔍 [TEST] Открыта страница: {upload_page.page.url}")
+
+    # Проверяем состояние ДО загрузки
+    files_before = upload_page.page.evaluate("""
+                                             () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
+                                                 .map(el => ({
+                                                     name: el.getAttribute('data-file-name'),
+                                                     id: el.getAttribute('data-short-id')
+                                                 }))
+                                             """)
+    print(f"🔍 [TEST] Файлов в DOM ДО загрузки: {len(files_before)}")
+
+    # Шаг 2: Загружаем файл
     upload_page.upload_single_file(str(temp_file))
+    print(f"🔍 [TEST] Файл загружен: {temp_file.name}")
+
+    # Проверяем состояние ПОСЛЕ загрузки
+    files_after_upload = upload_page.page.evaluate("""
+                                                   () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
+                                                       .map(el => ({
+                                                           name: el.getAttribute('data-file-name'),
+                                                           id: el.getAttribute('data-short-id')
+                                                       }))
+                                                   """)
+    print(f"🔍 [TEST] Файлов в DOM ПОСЛЕ загрузки: {len(files_after_upload)}")
+    print(f"🔍 [TEST] Файлы: {files_after_upload}")
+
     expect(upload_page.get_file_in_list(temp_file.name)).to_be_visible()
+    print("✅ [TEST] Файл виден в UI")
+
+    # Шаг 3: Logout
     upload_page.logout()
+    print(f"🔍 [TEST] После logout URL: {upload_page.page.url}")
+
+    # Шаг 4: Login
     login_page.fill_login(Config.TEST_USERNAME, Config.TEST_PASSWORD)
     login_page.send_login_form()
     expect(login_page.page).to_have_url(Config.BASE_URL + "/")
+    print(f"🔍 [TEST] После login URL: {login_page.page.url}")
 
-    # 4. Проверяем, что файл на месте
+    # Проверяем состояние СРАЗУ после login
+    files_after_login = upload_page.page.evaluate("""
+                                                  () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
+                                                      .map(el => ({
+                                                          name: el.getAttribute('data-file-name'),
+                                                          id: el.getAttribute('data-short-id')
+                                                      }))
+                                                  """)
+    print(f"🔍 [TEST] Файлов в DOM СРАЗУ после login: {len(files_after_login)}")
+
+    # Шаг 5: Возвращаемся на страницу загрузки
+    upload_page.open()
+    print(f"🔍 [TEST] После upload_page.open() URL: {upload_page.page.url}")
+
+    # Проверяем состояние ПОСЛЕ повторного открытия
+    files_after_reopen = upload_page.page.evaluate("""
+                                                   () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
+                                                       .map(el => ({
+                                                           name: el.getAttribute('data-file-name'),
+                                                           id: el.getAttribute('data-short-id')
+                                                       }))
+                                                   """)
+    print(f"🔍 [TEST] Файлов в DOM ПОСЛЕ повторного открытия: {len(files_after_reopen)}")
+    print(f"🔍 [TEST] Файлы: {files_after_reopen}")
+
     expect(upload_page.get_file_in_list(temp_file.name)).to_be_visible()
+    print("✅ [TEST] Файл снова виден в UI")
+
+    print("\n🔍 [TEST] === КОНЕЦ ТЕСТА ===")
+    print(f"🔍 [TEST] Финальный URL: {upload_page.page.url}")

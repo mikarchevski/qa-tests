@@ -1,5 +1,5 @@
 from playwright.sync_api import Page
-
+from config import Config
 
 class LoginPage:
     def __init__(self, page: Page):
@@ -29,4 +29,4 @@ class LoginPage:
         self.login_btn.click()
 
     def goto(self):
-        self.page.goto("http://127.0.0.1:5000/login")
+        self.page.goto(f"{Config.BASE_URL}/login")

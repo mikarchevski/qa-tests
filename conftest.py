@@ -126,78 +126,48 @@ def temp_folder(tmp_path):
 
 
 @pytest.fixture(scope="function")
-def cleanup_uploaded_files(authenticated_page: Page, api_auth_headers: dict):
+def cleanup_uploaded_files(page: Page):
     """
-    Автоматически удаляет ТОЛЬКО те файлы и папки, которые были загружены во время теста.
-    Использует дельта-подход для максимальной безопасности и скорости.
+    Удаляет файлы, появившиеся во время теста.
+    Работает через page.request, который автоматически использует
+    актуальные куки текущей сессии браузера. Идеально для CI.
     """
-    page = authenticated_page
 
-    # 1. Собираем short_id файлов, которые УЖЕ были на странице ДО теста
+    # 1. Снимаем слепок ДО теста
     existing_file_ids = set(page.evaluate("""
-                                          () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
-                                              .map(el => el.getAttribute('data-short-id'))
-                                          """))
+        () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
+            .map(el => el.getAttribute('data-short-id'))
+    """))
 
-    # 2. Собираем пути папок, которые УЖЕ были на странице ДО теста
-    existing_folder_paths = set(page.evaluate("""
-                                              () => Array.from(document.querySelectorAll('.file-card[data-folder-path]'))
-                                                  .map(el => el.getAttribute('data-folder-path'))
-                                              """))
+    yield  # 🔥 Здесь выполняется сам тест
 
-    # 🔥 Здесь выполняется сам тест
-    yield
-
-    # 3-5. (Код сбора new_file_ids и new_folder_paths остаётся без изменений)
+    # 2. Снимаем слепок ПОСЛЕ теста
+    # Важно: к этому моменту тест должен завершиться на странице,
+    # где эти файлы видны (или мы можем перейти на неё принудительно)
     current_file_ids = set(page.evaluate("""
-                                         () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
-                                             .map(el => el.getAttribute('data-short-id'))
-                                         """))
-    current_folder_paths = set(page.evaluate("""
-                                             () => Array.from(document.querySelectorAll('.file-card[data-folder-path]'))
-                                                 .map(el => el.getAttribute('data-folder-path'))
-                                             """))
-    new_file_ids = current_file_ids - existing_file_ids
-    new_folder_paths = current_folder_paths - existing_folder_paths
+        () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
+            .map(el => el.getAttribute('data-short-id'))
+    """))
 
-    if not new_file_ids and not new_folder_paths:
-        print("\n✨ [CLEANUP] Новых файлов и папок не обнаружено, очистка не требуется")
+    new_file_ids = current_file_ids - existing_file_ids
+
+    if not new_file_ids:
+        print("\n✨ [CLEANUP] Новых файлов не обнаружено, очистка не требуется")
         return
 
-    # 6. 🔥 ИСПОЛЬЗУЕМ ГОТОВУЮ ФИКСТУРУ ВМЕСТО ДУБЛИРОВАНИЯ
-    headers = {"Content-Type": "application/json"}
-    headers.update(api_auth_headers)  # Добавляем CSRF-токен из фикстуры
+    print(f"\n🧹 [CLEANUP] Удаляю {len(new_file_ids)} тестовых файлов через API...")
 
-    print(f"\n🔑 [CLEANUP] CSRF-токен добавлен из фикстуры")
-    # 7. Удаляем новые файлы
-    if new_file_ids:
-        print(f"\n🧹 [CLEANUP] Удаляю {len(new_file_ids)} тестовых файлов...")
-        for short_id in new_file_ids:
-            try:
-                response = page.request.delete(
-                    f"{Config.BASE_URL}/api/delete/{short_id}",
-                    headers=headers
-                )
-                if response.ok:
-                    print(f"  ✅ Удалён файл: {short_id}")
-            except Exception as e:
-                print(f"  ❌ Ошибка удаления {short_id}: {e}")
+    for short_id in new_file_ids:
+        # 🔥 КЛЮЧЕВОЙ МОМЕНТ:
+        # Мы НЕ передаём headers вручную.
+        # page.request сам подставит актуальные куки из текущего контекста страницы!
+        response = page.request.delete(f"{Config.BASE_URL}/api/delete/{short_id}")
 
-    # 8. Удаляем новые папки
-    if new_folder_paths:
-        print(f"\n🧹 [CLEANUP] Удаляю {len(new_folder_paths)} тестовых папок...")
-        for folder_path in new_folder_paths:
-            try:
-                response = page.request.post(
-                    f"{Config.BASE_URL}/api/delete/bulk",
-                    headers=headers,
-                    data={"folder_path": folder_path}
-                )
-                if response.ok:
-                    print(f"  ✅ Удалена папка: {folder_path}")
-            except Exception as e:
-                print(f"  ❌ Ошибка удаления папки {folder_path}: {e}")
-
+        if response.ok:
+            print(f"  ✅ Удалён файл: {short_id}")
+        else:
+            print(f"  ❌ ОШИБКА УДАЛЕНИЯ {short_id}: HTTP {response.status}")
+            print(f"  ❌ Ответ сервера: {response.text()}")
 
 @pytest.fixture(scope="function")
 def api_cleanup_files(authenticated_page: Page, api_auth_headers):
