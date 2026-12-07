@@ -5,15 +5,21 @@ import pytest
 import sqlite3
 import uuid
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from PIL import Image
+import requests
 import imageio.v3 as iio
 import numpy as np
 from moviepy.editor import ColorClip
 
 from Pages.upload_page import UploadPage
 from config import Config
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 @pytest.fixture(scope="session")
@@ -61,34 +67,34 @@ def upload_page(authenticated_page) -> UploadPage:
     return UploadPage(authenticated_page)
 
 
-@pytest.fixture
-def valid_invite_code():
-    """
-    Фикстура: создает валидный инвайт-код в БД для тестов
-    """
-    code = f"TEST_{uuid.uuid4().hex[:8].upper()}"
-    created_at = datetime.now().isoformat()
-
-    # Подключаемся к БД
-    conn = sqlite3.connect(Config.DB_PATH)
-    cursor = conn.cursor()
-
-    try:
-        # Это позволяет вставить код, не создавая предварительно запись в admin_users.
-        cursor.execute("PRAGMA foreign_keys = OFF")
-
-        # Вставляем инвайт-код. created_by=1 (условный админ), is_active=1 (активен)
-        cursor.execute('''
-                       INSERT INTO invite_codes (code, created_by, created_at, is_active)
-                       VALUES (?, ?, ?, ?)
-                       ''', (code, 1, created_at, 1))
-        conn.commit()
-
-        # Отдаем сгенерированный код прямо в тест
-        yield code
-
-    finally:
-        conn.close()
+# @pytest.fixture
+# def valid_invite_code():
+#     """
+#     Фикстура: создает валидный инвайт-код в БД для тестов
+#     """
+#     code = f"TEST_{uuid.uuid4().hex[:8].upper()}"
+#     created_at = datetime.now().isoformat()
+#
+#     # Подключаемся к БД
+#     conn = sqlite3.connect(Config.DB_PATH)
+#     cursor = conn.cursor()
+#
+#     try:
+#         # Это позволяет вставить код, не создавая предварительно запись в admin_users.
+#         cursor.execute("PRAGMA foreign_keys = OFF")
+#
+#         # Вставляем инвайт-код. created_by=1 (условный админ), is_active=1 (активен)
+#         cursor.execute('''
+#                        INSERT INTO invite_codes (code, created_by, created_at, is_active)
+#                        VALUES (?, ?, ?, ?)
+#                        ''', (code, 1, created_at, 1))
+#         conn.commit()
+#
+#         # Отдаем сгенерированный код прямо в тест
+#         yield code
+#
+#     finally:
+#         conn.close()
 
 
 # фикстура создания одного временного файла
@@ -264,3 +270,120 @@ def api_auth_headers(authenticated_page: Page) -> dict:
         headers["X-CSRFToken"] = csrf_cookie["value"]
 
     return headers
+
+
+def get_env_var(var_name: str) -> str:
+    """Безопасное получение переменной окружения"""
+    value = os.getenv(var_name)
+    if not value:
+        raise ValueError(
+            f"Переменная '{var_name}' не установлена. "
+            f"Добавь в .env (локально) или GitHub Secrets (CI)."
+        )
+    return value
+
+
+@pytest.fixture(scope="session")
+def admin_session():
+    """
+    Создаёт сессию администратора ОДИН раз за весь прогон тестов.
+    Переиспользуется всеми тестами для создания инвайтов.
+    """
+    base_url = get_env_var("ADMIN_URL").rstrip('/')
+    admin_username = get_env_var("TEST_ADMIN_USERNAME")
+    admin_password = get_env_var("TEST_ADMIN_PASSWORD")
+
+    session = requests.Session()
+
+    # Получаем CSRF-токен
+    login_page = session.get(f"{base_url}/admin/login", timeout=10)
+    login_page.raise_for_status()
+
+    csrf_match = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', login_page.text)
+    if not csrf_match:
+        raise Exception("CSRF-токен не найден на странице логина")
+
+    csrf_token = csrf_match.group(1)
+
+    # Логинимся ОДИН раз
+    login_response = session.post(
+        f"{base_url}/admin/login",
+        data={
+            'username': admin_username,
+            'password': admin_password,
+            'csrf_token': csrf_token
+        },
+        allow_redirects=True,
+        timeout=10
+    )
+
+    if '/admin/dashboard' not in login_response.url:
+        raise Exception(
+            f"Не удалось войти как админ. URL: {login_response.url}. "
+            f"Проверь TEST_ADMIN_USERNAME и TEST_ADMIN_PASSWORD."
+        )
+
+    print("✅ Админ залогинен (сессия создана)")
+    yield session
+
+    print("🔒 Сессия админа завершена")
+
+
+@pytest.fixture(scope="function")
+def valid_invite_code(admin_session):
+    """
+    Создаёт уникальный инвайт-код для каждого теста.
+    Передаёт CSRF-токен в заголовке X-CSRFToken (требование Flask-WTF для JSON).
+    """
+    base_url = get_env_var("ADMIN_URL").rstrip('/')
+
+    # Шаг 1: Получаем свежий CSRF-токен со страницы инвайтов
+    page_response = admin_session.get(f"{base_url}/admin/invites", timeout=10)
+    page_response.raise_for_status()
+
+    csrf_match = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', page_response.text)
+    if not csrf_match:
+        # Попробуем альтернативный паттерн (иногда токен в начале строки)
+        csrf_match = re.search(r'id="csrf_token"[^>]*value="([^"]+)"', page_response.text)
+
+    if not csrf_match:
+        raise Exception(
+            "Не удалось получить CSRF-токен со страницы /admin/invites. "
+            "Проверь, что админ залогинен и страница доступна."
+        )
+
+    csrf_token = csrf_match.group(1)
+    print(f"🔑 Получен CSRF-токен: {csrf_token[:20]}...")
+
+    # Шаг 2: Генерируем уникальный код
+    code = f"TEST_{uuid.uuid4().hex[:8].upper()}"
+
+    # Шаг 3: Создаём инвайт через JSON API с CSRF-токеном в заголовке
+    create_response = admin_session.post(
+        f"{base_url}/api/admin/invites",
+        json={'code': code},
+        headers={
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrf_token  # <-- КЛЮЧЕВАЯ СТРОКА
+        },
+        timeout=10
+    )
+
+    # Отладочный вывод — покажет точную причину, если что-то пойдёт не так
+    if create_response.status_code != 201:
+        print(f"❌ ОШИБКА СЕРВЕРА: Статус {create_response.status_code}")
+        print(f"❌ ТЕЛО ОТВЕТА: {create_response.text}")
+        print(f"❌ URL: {create_response.url}")
+
+    create_response.raise_for_status()
+
+    result = create_response.json()
+    if not result.get('success'):
+        raise Exception(f"Не удалось создать инвайт: {result.get('error')}")
+
+    print(f"✅ Создан инвайт: {code}")
+    yield code
+
+    # Опционально: удаляем код после теста (если нужно)
+    # Для этого нужно получить ID кода через GET /api/admin/invites
+    # и вызвать DELETE /api/admin/invites/{id}

@@ -63,9 +63,8 @@ def test_empty_reg_form(login_page: LoginPage):
 
 # Скрытие ошибок валидации после ввода данных
 
-
 # Регистрация нового пользователя
-def test_new_user_register(login_page: LoginPage, valid_invite_code: str):
+def test_new_user_register(login_page: LoginPage, valid_invite_code):
     login_page.login_reg_link.click()
     unique_user = Config.unique_username()
     login_page.fill_registration(unique_user, Config.REG_PASSWORD, Config.REG_PASSWORD, valid_invite_code)
