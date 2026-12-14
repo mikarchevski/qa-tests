@@ -118,7 +118,7 @@ def test_upload_folder(upload_page: UploadPage, temp_folder: Path, cleanup_uploa
     upload_page.page.wait_for_load_state("networkidle")
     upload_page.upload_folder(str(temp_folder))
     status = upload_page.get_upload_status(temp_folder.name)
-    expect(status).to_contain_text("Готово")
+    expect(status).to_contain_text("Загружено")
     folder_exist = upload_page.get_file_in_list(str(temp_folder.name))
     expect(folder_exist).to_be_visible()
 
