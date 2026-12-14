@@ -204,44 +204,73 @@ def cleanup_uploaded_files(authenticated_page: Page, api_auth_headers: dict):
             except Exception as e:
                 print(f"  ❌ Ошибка удаления папки {folder_path}: {e}")
 
+
+import pytest
+
+import pytest
+
+
 @pytest.fixture(scope="function")
-def api_cleanup_files(authenticated_page: Page, api_auth_headers):
+def api_cleanup_files(upload_page):
     """
-    Автоматически удаляет файлы, созданные во время API-теста.
-    Работает на уровне бэкенда, не завися от UI/DOM.
+    Тотальная очистка файлов через браузерный fetch.
+    Гарантированно использует актуальные cookies и CSRF-токен текущей сессии.
     """
-    # 1. Запоминаем ID файлов ДО теста
-    response_before = authenticated_page.request.get(
-        f"{Config.BASE_URL}/api/files?per_page=100",
-        headers=api_auth_headers
-    )
-    ids_before = {f["short_id"] for f in response_before.json().get("files", [])}
+    yield  # === ЗДЕСЬ ВЫПОЛНЯЕТСЯ ТЕЛО ТЕСТА ===
 
-    yield
+    # === TEARDOWN (ОЧИСТКА) ===
+    active_page = upload_page.page
 
-    # 2. Запоминаем ID файлов ПОСЛЕ теста
-    response_after = authenticated_page.request.get(
-        f"{Config.BASE_URL}/api/files?per_page=100",
-        headers=api_auth_headers
-    )
-    ids_after = {f["short_id"] for f in response_after.json().get("files", [])}
+    # 1. Переходим на главную, чтобы убедиться, что сессия активна и cookies свежи
+    active_page.goto(f"{Config.BASE_URL}/")
 
-    # 3. Находим новые файлы (дельта)
-    new_file_ids = list(ids_after - ids_before)
+    # 2. Получаем список всех файлов ПРЯМО из браузера (гарантия отправки cookies)
+    files_response = active_page.evaluate("""async () => {
+        const res = await fetch('/api/files?per_page=100');
+        return res.ok ? await res.json() : {files: []};
+    }""")
 
-    if not new_file_ids:
-        return  # Нечего удалять
+    all_files = files_response.get("files", [])
 
-    # 4. Удаляем их через массовое удаление (bulk delete)
-    delete_resp = authenticated_page.request.post(
-        f"{Config.BASE_URL}/api/delete/bulk",
-        headers=api_auth_headers,
-        data={"short_ids": new_file_ids}
-    )
+    if not all_files:
+        print("✅ [CLEANUP] Аккаунт чист, удалять нечего.")
+        return
 
-    # Можно добавить проверку, чтобы убедиться, что очистка прошла успешно
-    if not delete_resp.ok:
-        print(f"⚠️ [CLEANUP] Не удалось удалить тестовые файлы: {delete_resp.text()}")
+    all_file_ids = [f["short_id"] for f in all_files]
+    print(f"🗑️ [CLEANUP] Найдено файлов для тотального удаления: {len(all_file_ids)}")
+
+    # 3. Выполняем удаление ПРЯМО из контекста браузера
+    delete_result = active_page.evaluate("""async (ids) => {
+        // Вспомогательная функция для чтения cookie из браузера
+        const getCookie = (name) => {
+            const value = `; ${document.cookie}`;
+            const parts = value.split(`; ${name}=`);
+            if (parts.length === 2) return parts.pop().split(';').shift();
+        };
+
+        const csrfToken = getCookie('csrf_token');
+
+        const res = await fetch('/api/delete/bulk', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken || ''
+            },
+            body: JSON.stringify({short_ids: ids})
+        });
+
+        return {
+            ok: res.ok,
+            status: res.status,
+            text: await res.text()
+        };
+    }""", all_file_ids)
+
+    # 4. Проверяем результат
+    if delete_result['ok']:
+        print(f"✅ [CLEANUP] Успешно удалено файлов: {len(all_file_ids)}")
+    else:
+        print(f"❌ [CLEANUP] Ошибка удаления: {delete_result['status']} - {delete_result['text']}")
 
 #Создание временной картинки
 @pytest.fixture

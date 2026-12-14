@@ -183,13 +183,9 @@ def test_reload_page(upload_page: UploadPage, temp_file: Path, cleanup_uploaded_
     expect(upload_page.get_file_in_list(temp_file.name)).to_be_visible()
 
 
-def test_relogin(login_page: LoginPage, upload_page: UploadPage, temp_file: Path, cleanup_uploaded_files):
-    print("\n🔍 [TEST] === НАЧАЛО ТЕСТА ===")
-
+def test_relogin(login_page: LoginPage, upload_page: UploadPage, temp_file: Path, api_cleanup_files):
     # Шаг 1: Открываем страницу загрузки
     upload_page.open()
-    print(f"🔍 [TEST] Открыта страница: {upload_page.page.url}")
-
     # Проверяем состояние ДО загрузки
     files_before = upload_page.page.evaluate("""
                                              () => Array.from(document.querySelectorAll('.file-card[data-short-id]'))
