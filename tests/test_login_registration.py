@@ -55,13 +55,9 @@ def test_open_reg_form(login_page: LoginPage):
 # Отправка пустой формы регистрации
 def test_empty_reg_form(login_page: LoginPage):
     login_page.login_reg_link.click()
-    login_page.fill_registration("", "", "", "")
     login_page.send_reg_form()
     expect(login_page.page.locator("#inviteCodeError")).to_be_visible()
     expect(login_page.page).to_have_url(Config.BASE_URL + "/login")
-
-
-# Скрытие ошибок валидации после ввода данных
 
 # Регистрация нового пользователя
 def test_new_user_register(login_page: LoginPage, valid_invite_code):
@@ -71,20 +67,16 @@ def test_new_user_register(login_page: LoginPage, valid_invite_code):
     login_page.send_reg_form()
     expect(login_page.page).to_have_url(Config.BASE_URL + "/")
 
-
-# Скрытие ошибок под полями при переключении между входом и регистрацией
-@pytest.mark.skip(reason="BUG: Ошибки валидации не исчезают после повторного ввода данных ")
-def test_hide_validation_errors(login_page: LoginPage):
+# Подсказки об ошибках скрываются при заполнении новыми данными
+def test_hide_validation_errors(login_page: LoginPage,valid_invite_code):
     login_page.login_reg_link.click()
-    login_page.fill_registration("", "", "", "")
     login_page.send_reg_form()
     expect(login_page.page.locator("#inviteCodeError")).to_be_visible()
-    login_page.fill_registration(Config.REG_USERNAME, Config.REG_PASSWORD, Config.REG_PASSWORD, "test11")
+    login_page.fill_registration(Config.REG_USERNAME, Config.REG_PASSWORD, Config.REG_PASSWORD, valid_invite_code)
     expect(login_page.page.locator("#inviteCodeError")).not_to_be_visible()
 
 
 # Показ сообщение об ошибках над формой регистрации
-@pytest.mark.skip(reason="BUG: Сообщение не пропадает при переключении")
 def test_show_error_message(login_page: LoginPage):
     login_page.login_reg_link.click()
     login_page.fill_registration(Config.REG_USERNAME, Config.REG_PASSWORD, Config.REG_PASSWORD, "test12")

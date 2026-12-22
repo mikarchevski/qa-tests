@@ -64,9 +64,9 @@ def test_change_file_counter(upload_page: UploadPage, temp_file: Path, cleanup_u
     upload_page.upload_single_file(str(temp_file))
     expect(upload_page.upload_file_count).to_contain_text("1")
 
-@pytest.mark.skip(reason="BUG: нет дата-тест-ид")
 def test_breadcrumbs_isavailable(upload_page: UploadPage):
     upload_page.open()
+    expect(upload_page.breadcrumbs).to_be_visible()
 
 def test_title_isavailable(upload_page: UploadPage):
     upload_page.open()

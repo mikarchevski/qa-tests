@@ -44,7 +44,6 @@ def test_ui_delete_several_files(upload_page: UploadPage, temp_files: list[Path]
         expect(upload_page.get_file_in_list(file_name)).not_to_be_visible()
     expect(upload_page.get_file_in_list(file_to_keep)).to_be_visible()
 
-@pytest.mark.skip(reason="BUG: каталог криво загружается и соотвественно не удаляется ")
 def test_ui_delete_folder(upload_page: UploadPage,temp_folder: Path, cleanup_uploaded_files):
     upload_page.page.wait_for_load_state("networkidle")
     upload_page.upload_folder(str(temp_folder))

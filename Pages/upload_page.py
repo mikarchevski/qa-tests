@@ -29,7 +29,7 @@ class UploadPage:
         self.img_files_filter = page.get_by_test_id("filter-btn-image")
         self.video_files_filter = page.get_by_test_id("filter-btn-video")
         self.new_files_filter = page.get_by_test_id("filter-btn-new")
-
+        self.breadcrumbs = page.get_by_test_id("breadcrumbs")
         #Меню пользователя
         self.user_menu_wrapper = page.get_by_test_id("user-menu-wrapper")
         self.user_menu = page.get_by_test_id("user-dropdown")
