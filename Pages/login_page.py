@@ -11,6 +11,7 @@ class LoginPage:
         self.confirm_password_input = page.get_by_test_id("password-confirm-input")
         self.invite_token = page.get_by_test_id("invite-code-input")
         self.error_message = page.get_by_test_id("error-message")
+        self.login_error_message = page.locator("#usernameError")
 
     def fill_login(self, username: str, password: str):
         self.username_input.fill(username)

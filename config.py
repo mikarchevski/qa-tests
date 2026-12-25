@@ -36,4 +36,4 @@ class Config:
     @staticmethod
     def unique_username() -> str:
         """Генерирует уникальный username для каждого прогона"""
-        return f"{Config.REG_USERNAME}_{int(time.time())}"
+        return f"{Config.REG_USERNAME}{int(time.time())}"
