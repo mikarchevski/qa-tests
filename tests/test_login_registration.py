@@ -1,7 +1,10 @@
 from playwright.sync_api import expect
 from Pages.login_page import LoginPage
 from config import Config
+import random
+import string
 import pytest
+import time
 from playwright.sync_api import expect
 
 class TestUserRegistration:
@@ -60,6 +63,8 @@ class TestUserRegistration:
                 pytest.param("user^name", id="contains_^"),
                 pytest.param("user name", id="contains_space"),
                 pytest.param("user\tname", id="contains_tab"),
+                pytest.param("ExtraLongUserNameForTest", id="extra_long_username_for_test"),
+                pytest.param("UsrName16Letters", id="length_16_letters"),
             ],
         )
     def test_invalid_username_validation(
@@ -80,10 +85,22 @@ class TestUserRegistration:
             # Ожидаем, что появилась ошибка под полем логина
             expect(login_page.login_error_message).to_be_visible()
 
-    # Регистрация нового пользователя
-    def test_new_user_register(self, login_page: LoginPage, valid_invite_code):
+    @pytest.mark.parametrize(
+        "username_length",
+        [
+            pytest.param(4, id="min_length_4_John"),
+            pytest.param(10, id="middle_length_10"),
+            pytest.param(14, id="near_max_length_14"),
+            pytest.param(15, id="max_length_15"),
+        ],
+    )
+    def test_new_user_register(self, login_page: LoginPage, valid_invite_code, username_length: int):
+        """Регистрация пользователя с логином разной длины (все начинаются с "John")"""
+
+        # Генерируем логин нужной длины, начинающийся с "John"
+        unique_user = Config.generate_username(username_length)
+
         login_page.login_reg_link.click()
-        unique_user = Config.unique_username()
         login_page.fill_registration(unique_user, Config.REG_PASSWORD, Config.REG_PASSWORD, valid_invite_code)
         login_page.send_reg_form()
         expect(login_page.page).to_have_url(Config.BASE_URL + "/")
