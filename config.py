@@ -28,7 +28,7 @@ class Config:
     INVALID_PASSWORD: str = os.getenv("INVALID_PASSWORD", "wrong_pass")
 
     # Данные для регистрации
-    REG_USERNAME: str = os.getenv("REG_USERNAME", "testuser")
+    REG_USERNAME: str = os.getenv("REG_USERNAME", "John")
     REG_PASSWORD: str = os.getenv("REG_PASSWORD", "111111")
     REG_INVITE_CODE: str = os.getenv("REG_INVITE_CODE", "testcode")
     DB_PATH: str = os.getenv("DB_PATH", str(BASE_DIR / "data" / "uploads.db"))
