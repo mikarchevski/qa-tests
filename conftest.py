@@ -6,6 +6,7 @@ import sqlite3
 import uuid
 import os
 import re
+import httpx
 from datetime import datetime
 from pathlib import Path
 from PIL import Image
@@ -445,3 +446,58 @@ def valid_invite_code(admin_session):
     # Опционально: удаляем код после теста (если нужно)
     # Для этого нужно получить ID кода через GET /api/admin/invites
     # и вызвать DELETE /api/admin/invites/{id}
+
+
+@pytest.fixture
+def cleanup_test_users():
+    """
+    Фикстура для удаления тестовых пользователей из БД.
+    Удаляет всех пользователей, чьё имя начинается с "John" или "J".
+
+    Использование:
+        def test_something(cleanup_test_users):
+            # Тест будет работать с чистой БД
+            ...
+    """
+    # Удаляем ДО теста, чтобы гарантировать отсутствие коллизий
+    try:
+        conn = sqlite3.connect(Config.DB_PATH)
+        cursor = conn.cursor()
+
+        # Удаляем всех тестовых пользователей (начинаются с "John" или "J")
+        cursor.execute("DELETE FROM users WHERE username LIKE 'John%' OR username LIKE 'J____'")
+        conn.commit()
+
+        print(f"🧹 Очищены тестовые пользователи из БД")
+
+        yield  # Выполняем тест
+
+        # Можно добавить очистку ПОСЛЕ теста, если нужно
+        cursor.execute("DELETE FROM users WHERE username LIKE 'John%' OR username LIKE 'J____'")
+        conn.commit()
+
+        conn.close()
+    except Exception as e:
+        print(f"⚠️ Не удалось очистить БД: {e}")
+        yield  # Всё равно выполняем тест
+
+@pytest.fixture
+def api_client():
+    """
+    HTTP-клиент для API-тестов с автоматическим управлением куками.
+    Автоматически получает CSRF-токен со страницы /login.
+    """
+    with httpx.Client(
+        base_url=Config.BASE_URL,
+        follow_redirects=False,
+        timeout=10.0,
+    ) as client:
+        # GET страницы логина → сервер устанавливает куки сессии и csrf_token
+        resp = client.get("/login")
+        resp.raise_for_status()
+
+        # Извлекаем csrf_token из hidden-поля формы
+        match = re.search(r'name="csrf_token"\s+value="([^"]+)"', resp.text)
+        client.csrf_token = match.group(1) if match else resp.cookies.get("csrf_token")
+
+        yield client
