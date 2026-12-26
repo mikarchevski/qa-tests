@@ -481,22 +481,31 @@ def cleanup_test_users():
         print(f"⚠️ Не удалось очистить БД: {e}")
         yield  # Всё равно выполняем тест
 
+
 @pytest.fixture
 def api_client():
     """
-    HTTP-клиент для API-тестов с автоматическим управлением куками.
-    Автоматически получает CSRF-токен со страницы /login.
+    HTTP-клиент для API-тестов с обходом rate limiting.
     """
+    # Получаем токен из переменных окружения (CI) или конфига
+    bypass_token = os.environ.get("E2E_BYPASS_TOKEN") or getattr(Config, "E2E_BYPASS_TOKEN", None)
+
+    headers = {}
+    if bypass_token:
+        headers["X-E2E-Bypass-Token"] = bypass_token
+        print(f"🔑 E2E bypass token установлен")
+
     with httpx.Client(
-        base_url=Config.BASE_URL,
-        follow_redirects=False,
-        timeout=10.0,
+            base_url=Config.BASE_URL,
+            follow_redirects=False,
+            timeout=10.0,
+            headers=headers,  # ← передаём токен во всех запросах
     ) as client:
-        # GET страницы логина → сервер устанавливает куки сессии и csrf_token
+        # GET страницы логина
         resp = client.get("/login")
         resp.raise_for_status()
 
-        # Извлекаем csrf_token из hidden-поля формы
+        # Извлекаем csrf_token
         match = re.search(r'name="csrf_token"\s+value="([^"]+)"', resp.text)
         client.csrf_token = match.group(1) if match else resp.cookies.get("csrf_token")
 
