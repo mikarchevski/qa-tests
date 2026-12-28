@@ -450,36 +450,28 @@ def valid_invite_code(admin_session):
 
 @pytest.fixture
 def cleanup_test_users():
-    """
-    Фикстура для удаления тестовых пользователей из БД.
-    Удаляет всех пользователей, чьё имя начинается с "John" или "J".
+    """Очистка БД (работает только локально)"""
+    db_path = getattr(Config, 'DB_PATH', None)
 
-    Использование:
-        def test_something(cleanup_test_users):
-            # Тест будет работать с чистой БД
-            ...
-    """
-    # Удаляем ДО теста, чтобы гарантировать отсутствие коллизий
-    try:
-        conn = sqlite3.connect(Config.DB_PATH)
-        cursor = conn.cursor()
+    if db_path and os.path.exists(db_path):
+        try:
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute(
+                "DELETE FROM users WHERE username LIKE 'John%' "
+                "OR (username LIKE 'Jo__' AND length(username) = 4)"
+            )
+            conn.commit()
+            deleted = cursor.rowcount
+            conn.close()
+            if deleted:
+                print(f"🧹 Удалено тестовых пользователей: {deleted}")
+        except Exception as e:
+            print(f"⚠️ Не удалось очистить БД: {e}")
+    else:
+        print(f"ℹ️ БД недоступна — пропускаем очистку (CI режим)")
 
-        # Удаляем всех тестовых пользователей (начинаются с "John" или "J")
-        cursor.execute("DELETE FROM users WHERE username LIKE 'John%' OR username LIKE 'J____'")
-        conn.commit()
-
-        print(f"🧹 Очищены тестовые пользователи из БД")
-
-        yield  # Выполняем тест
-
-        # Можно добавить очистку ПОСЛЕ теста, если нужно
-        cursor.execute("DELETE FROM users WHERE username LIKE 'John%' OR username LIKE 'J____'")
-        conn.commit()
-
-        conn.close()
-    except Exception as e:
-        print(f"⚠️ Не удалось очистить БД: {e}")
-        yield  # Всё равно выполняем тест
+    yield
 
 
 @pytest.fixture
