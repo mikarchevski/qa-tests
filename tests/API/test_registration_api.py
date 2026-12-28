@@ -23,7 +23,6 @@ class TestUserRegistrationAPI:
     def test_create_user_with_valid_username(
         self,
         api_client: httpx.Client,
-        cleanup_test_users,
         valid_invite_code: str,
         username_length: int,
     ):
